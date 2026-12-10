@@ -1,3 +1,4 @@
+#create database Tlias;
 create table clazz
 (
     id          int unsigned auto_increment comment 'ID,主键'
@@ -154,4 +155,177 @@ BEGIN
             SET i = i + 1;
         END WHILE;
 END;
+
+USE Tlias;  -- 改成你的数据库名
+
+-- ============ 1. 部门 ============
+INSERT INTO dept (name, create_time, update_time) VALUES
+                                                      ('教研部', NOW(), NOW()),
+                                                      ('学工部', NOW(), NOW()),
+                                                      ('咨询部', NOW(), NOW()),
+                                                      ('行政部', NOW(), NOW()),
+                                                      ('人事部', NOW(), NOW()),
+                                                      ('市场部', NOW(), NOW());
+
+-- ============ 存储过程：生成 emp / clazz / student / emp_expr ============
+DROP PROCEDURE IF EXISTS generate_tlias_data;
+DELIMITER $$
+
+CREATE PROCEDURE generate_tlias_data()
+BEGIN
+    DECLARE v_i          INT DEFAULT 1;
+    DECLARE v_dept_jy    INT;
+    DECLARE v_dept_xg    INT;
+    DECLARE v_dept_zx    INT;
+    DECLARE v_master     INT;
+    DECLARE v_clazz      INT;
+    DECLARE v_emp_id     INT;
+    DECLARE v_done       INT DEFAULT 0;
+    DECLARE v_j          INT;
+    DECLARE v_cnt        INT;
+    DECLARE v_begin      DATE;
+    DECLARE v_end        DATE;
+    DECLARE v_company    VARCHAR(50);
+    DECLARE v_job        VARCHAR(50);
+
+    -- 姓名/地址/公司/职位词库
+    DECLARE surname   VARCHAR(200) DEFAULT '张,王,李,赵,刘,陈,杨,黄,周,吴,徐,孙,马,朱,胡,郭,何,高,林,罗';
+    DECLARE given     VARCHAR(300) DEFAULT '伟,芳,娜,敏,静,丽,强,磊,军,洋,勇,艳,杰,娟,涛,明,超,秀英,霞,平,鹏,华,婷,浩,宇';
+    DECLARE addr      VARCHAR(300) DEFAULT '北京市朝阳区,上海市浦东新区,广州市天河区,深圳市南山区,杭州市西湖区,成都市武侯区,武汉市洪山区,西安市雁塔区,南京市鼓楼区,重庆市渝北区';
+    DECLARE comp_pre  VARCHAR(200) DEFAULT '星辰,云海,智汇,创想,云端,天际,博睿,瑞信,华科,中软,东软,浪潮,神州,数码,金蝶,用友';
+    DECLARE comp_suf  VARCHAR(100) DEFAULT '科技,网络,信息,数据,智能,云计算,大数据,互联网,软件,系统';
+    DECLARE job_pre   VARCHAR(200) DEFAULT '高级,资深,初级,中级,首席,助理,实习';
+    DECLARE job_suf   VARCHAR(200) DEFAULT 'Java工程师,前端开发,产品经理,UI设计师,测试工程师,运维工程师,数据分析师,算法工程师,架构师,项目经理,后端开发,全栈工程师';
+
+    DECLARE cur_emp CURSOR FOR SELECT id FROM emp;
+    DECLARE CONTINUE HANDLER FOR NOT FOUND SET v_done = 1;
+
+    -- 取部门 id
+    SELECT id INTO v_dept_jy FROM dept WHERE name='教研部';
+    SELECT id INTO v_dept_xg FROM dept WHERE name='学工部';
+    SELECT id INTO v_dept_zx FROM dept WHERE name='咨询部';
+
+    -- ============ 2. emp：共 50 人 ============
+    -- 1-20 班主任(学工部) / 21-40 讲师(教研部) / 41-43 学工主管 / 44-46 教研主管 / 47-50 咨询师
+    WHILE v_i <= 50 DO
+            INSERT INTO emp (username, password, name, gender, phone, job, salary, image, entry_date, dept_id, create_time, update_time)
+            VALUES (
+                       CONCAT('emp', LPAD(v_i, 3, '0')),
+                       '123456',
+                       CONCAT(
+                               SUBSTRING_INDEX(SUBSTRING_INDEX(surname, ',', FLOOR(1 + RAND()*20)), ',', -1),
+                               SUBSTRING_INDEX(SUBSTRING_INDEX(given,   ',', FLOOR(1 + RAND()*25)), ',', -1)
+                       ),
+                       FLOOR(1 + RAND()*2),
+                       CONCAT('139', LPAD(v_i, 8, '0')),
+                       CASE
+                           WHEN v_i <= 20 THEN 1
+                           WHEN v_i <= 40 THEN 2
+                           WHEN v_i <= 43 THEN 3
+                           WHEN v_i <= 46 THEN 4
+                           ELSE 5
+                           END,
+                       FLOOR(8000 + RAND()*22000),
+                       NULL,
+                       DATE_SUB('2024-01-01', INTERVAL FLOOR(RAND()*3650) DAY),
+                       CASE
+                           WHEN v_i <= 20 THEN v_dept_xg
+                           WHEN v_i <= 40 THEN v_dept_jy
+                           WHEN v_i <= 43 THEN v_dept_xg
+                           WHEN v_i <= 46 THEN v_dept_jy
+                           ELSE v_dept_zx
+                           END,
+                       NOW(), NOW()
+                   );
+            SET v_i = v_i + 1;
+        END WHILE;
+
+    -- ============ 3. clazz：共 20 个班 ============
+    SET v_i = 1;
+    WHILE v_i <= 20 DO
+            SELECT id INTO v_master FROM emp WHERE job = 1 ORDER BY RAND() LIMIT 1;
+
+            INSERT INTO clazz (name, room, begin_date, end_date, master_id, subject, create_time, update_time)
+            VALUES (
+                       CONCAT('Tlias', LPAD(v_i, 2, '0'), '期就业班'),
+                       CONCAT('A-', LPAD(FLOOR(1 + RAND()*20), 2, '0')),
+                       DATE_SUB('2025-06-01', INTERVAL FLOOR(RAND()*300) DAY),
+                       DATE_ADD('2025-06-01', INTERVAL FLOOR(120 + RAND()*180) DAY),
+                       v_master,
+                       ((v_i - 1) % 6) + 1,
+                       NOW(), NOW()
+                   );
+            SET v_i = v_i + 1;
+        END WHILE;
+
+    -- ============ 4. student：共 500 条 ============
+    SET v_i = 1;
+    WHILE v_i <= 500 DO
+            SELECT id INTO v_clazz FROM clazz ORDER BY RAND() LIMIT 1;
+
+            INSERT INTO student
+            (name, no, gender, phone, id_card, is_college, address, degree,
+             graduation_date, clazz_id, violation_count, violation_score, create_time, update_time)
+            VALUES (
+                       CONCAT(
+                               SUBSTRING_INDEX(SUBSTRING_INDEX(surname, ',', FLOOR(1 + RAND()*20)), ',', -1),
+                               SUBSTRING_INDEX(SUBSTRING_INDEX(given,   ',', FLOOR(1 + RAND()*25)), ',', -1)
+                       ),
+                       CONCAT('S', LPAD(v_i, 9, '0')),                         -- char(10) 唯一
+                       FLOOR(1 + RAND()*2),
+                       CONCAT('138', LPAD(v_i, 8, '0')),                       -- varchar(11) 唯一
+                       CONCAT('11010119900101', LPAD(v_i, 4, '0')),            -- char(18) 唯一
+                       FLOOR(RAND()*2),
+                       SUBSTRING_INDEX(SUBSTRING_INDEX(addr, ',', FLOOR(1 + RAND()*10)), ',', -1),
+                       FLOOR(1 + RAND()*6),
+                       DATE_SUB('2024-01-01', INTERVAL FLOOR(RAND()*1500) DAY),
+                       v_clazz,
+                       FLOOR(RAND()*4),
+                       FLOOR(RAND()*11),
+                       NOW(), NOW()
+                   );
+            SET v_i = v_i + 1;
+        END WHILE;
+
+    -- ============ 5. emp_expr：每个员工 1~3 条工作经历 ============
+    SET v_done = 0;
+    OPEN cur_emp;
+    read_loop: LOOP
+        FETCH cur_emp INTO v_emp_id;
+        IF v_done = 1 THEN LEAVE read_loop; END IF;
+
+        SET v_j   = 1;
+        SET v_cnt = 1 + FLOOR(RAND()*3);
+
+        WHILE v_j <= v_cnt DO
+                SET v_begin = DATE_SUB('2015-01-01', INTERVAL FLOOR(RAND()*2000) DAY);
+                SET v_end   = DATE_ADD(v_begin, INTERVAL (180 + FLOOR(RAND()*900)) DAY);
+
+                SET v_company = CONCAT(
+                        SUBSTRING_INDEX(SUBSTRING_INDEX(comp_pre, ',', FLOOR(1 + RAND()*16)), ',', -1),
+                        SUBSTRING_INDEX(SUBSTRING_INDEX(comp_suf, ',', FLOOR(1 + RAND()*10)), ',', -1),
+                        '(', v_emp_id, '-', v_j, ')'
+                                );
+                SET v_job = CONCAT(
+                        SUBSTRING_INDEX(SUBSTRING_INDEX(job_pre, ',', FLOOR(1 + RAND()*7)), ',', -1),
+                        SUBSTRING_INDEX(SUBSTRING_INDEX(job_suf, ',', FLOOR(1 + RAND()*12)), ',', -1)
+                            );
+
+                INSERT INTO emp_expr (emp_id, begin, end, company, job)
+                VALUES (v_emp_id, v_begin, v_end, v_company, v_job);
+
+                SET v_j = v_j + 1;
+            END WHILE;
+    END LOOP;
+    CLOSE cur_emp;
+
+END$$
+
+DELIMITER ;
+
+-- 执行
+CALL generate_tlias_data();
+
+-- 用完删除过程（可选）
+DROP PROCEDURE generate_tlias_data;
 
